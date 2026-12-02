@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Programma — Segnale</title>
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Lora:wght@400;700&amp;display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenuto">Vai al contenuto</a>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="index.html">Segnale<span>Festival di design</span></a>
+      <nav>
+        <a href="index.html">Home</a>
+        <a href="programma.html">Programma</a>
+        <a href="info.html">Info e luoghi</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenuto" class="container">
+    <section class="intro">
+      <p class="eyebrow">12–13 giugno · Torino · Festival immaginario</p>
+      <h1 id="titolo-programma">Il programma</h1>
+      <p class="lead">Incontri, laboratori e mostre: scegli da dove cominciare.</p>
+      <p class="reading-text">Il venerdì esploriamo lettere, materiali e immagini. Il sabato incontriamo oggetti, mappe e progetti condivisi. Scopri gli appuntamenti e i luoghi del festival.</p>
+    </section>
+
+    <section class="content-section">
+      <h2 id="titolo-eventi">Gli appuntamenti</h2>
+      <p id="messaggio">Caricamento del programma…</p>
+      <div class="event-grid" id="elenco-eventi"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><div class="container"><p>Segnale · Progetto didattico · Festival immaginario</p></div></footer>
+
+  <script>
+    const URL_SEDI = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSzgJJklpT71OA6QIow3P7m_kotFpD3iekcDXpHzFZhP0PmheTq3XVGBnRnzzkWqf0MEGUzJcRLaxO4/pub?gid=1037900671&single=true&output=csv';
+    const URL_EVENTI = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSzgJJklpT71OA6QIow3P7m_kotFpD3iekcDXpHzFZhP0PmheTq3XVGBnRnzzkWqf0MEGUzJcRLaxO4/pub?gid=1143634724&single=true&output=csv';
+
+    const messaggioEl = document.getElementById('messaggio');
+    const elencoEventiEl = document.getElementById('elenco-eventi');
+
+    function caricaCSV(url) {
+      return fetch(url).then(async (risposta) => {
+        if (!risposta.ok) {
+          throw new Error('Errore HTTP ' + risposta.status + ' su ' + url);
+        }
+        const testoCSV = await risposta.text();
+        const results = Papa.parse(testoCSV, {
+          header: true,
+          skipEmptyLines: true
+        });
+        if (results.errors && results.errors.length > 0 && (!results.data || results.data.length === 0)) {
+          throw new Error(results.errors[0].message || 'Errore nel parsing CSV');
+        }
+        return results.data || [];
+      });
+    }
+
+    function escapeHTML(testo) {
+      return String(testo ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    Promise.all([
+      caricaCSV(URL_EVENTI),
+      caricaCSV(URL_SEDI)
+    ])
+      .then(([eventiRaw, sediRaw]) => {
+        const sediPerId = new Map();
+        sediRaw.forEach((sede) => {
+          const idTesto = String(sede.id ?? '').trim();
+          if (idTesto !== '') {
+            sediPerId.set(idTesto, String(sede.nome ?? '').trim());
+          }
+        });
+
+        const eventi = eventiRaw.filter((ev) => {
+          const id = String(ev.id ?? '').trim();
+          const titolo = String(ev.titolo ?? '').trim();
+          return id !== '' || titolo !== '';
+        });
+
+        if (eventi.length === 0) {
+          messaggioEl.textContent = 'Nessun evento in programma al momento.';
+          messaggioEl.hidden = false;
+          return;
+        }
+
+        messaggioEl.textContent = '';
+        messaggioEl.hidden = true;
+        elencoEventiEl.innerHTML = '';
+
+        eventi.forEach((evento) => {
+          const sedeIdTesto = String(evento.sede_id ?? '').trim();
+          const nomeSede = sediPerId.get(sedeIdTesto) || 'Sede da definire';
+
+          const card = document.createElement('article');
+          card.className = 'event-card';
+          card.innerHTML = `
+            <img src="${escapeHTML(evento.immagine)}" alt="${escapeHTML(evento.immagine_alt)}">
+            <div class="event-card-body">
+              <p class="event-meta">${escapeHTML(evento.data)} · ${escapeHTML(evento.orario)} · ${escapeHTML(evento.categoria)}</p>
+              <h3 class="event-title">${escapeHTML(evento.titolo)}</h3>
+              <p class="event-venue">${escapeHTML(nomeSede)}</p>
+              <p class="event-description">${escapeHTML(evento.descrizione)}</p>
+            </div>
+          `;
+          elencoEventiEl.appendChild(card);
+        });
+      })
+      .catch((errore) => {
+        console.error('Errore nel caricamento dei CSV:', errore);
+        messaggioEl.textContent = 'Si è verificato un errore durante il caricamento del programma.';
+        messaggioEl.hidden = false;
+      });
+  </script>
+</body>
+</html>
